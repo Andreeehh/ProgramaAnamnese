@@ -44,17 +44,17 @@ public class ExamService {
     public ExamView current(UUID tenantId, UUID queueId) {
         QueueEntry entry = queue.findByIdAndTenantId(queueId, tenantId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         Patient patient = patients.findByIdAndTenantId(entry.getPatientId(), tenantId).orElseThrow();
-        Company company = companies.findById(entry.getCompanyId()).orElseThrow();
+        Company company = entry.getCompanyId() == null ? null : companies.findById(entry.getCompanyId()).orElseThrow();
         MedicalExam exam = entry.getCurrentExamId() == null ? null : exams.findById(entry.getCurrentExamId()).orElse(null);
         Map<String, String> answers = exam == null ? Map.of() : read(exam.getAnswers());
         String name = exam == null ? patient.getFullName() : exam.getPatientName();
         LocalDate birth = exam == null ? patient.getBirthDate() : exam.getBirthDate();
         String job = exam != null ? exam.getJobTitle() : entry.getAttendanceJobTitle() != null ? entry.getAttendanceJobTitle() : patient.getJobTitle();
-        String companyName = exam == null ? company.getName() : exam.getCompanyName();
+        String companyName = exam == null ? (company != null ? company.getName() : entry.getPendingCompanyName()) : exam.getCompanyName();
         return new ExamView(entry.getId(), patient.getId(), name, birth, patient.getSex(), exam == null ? patient.getCpf() : exam.getCpf(),
                 patient.getRg(), patient.getAddress(), patient.getCity(), job, companyName, exam == null ? entry.getExamType().label() : exam.getExamType(),
                 exam == null ? LocalDate.now() : exam.getExamDate(), answers, exam == null ? null : exam.getFit(), entry.getStatus().name(),
-                exam == null ? company.getCnpj() : exam.getCompanyCnpj(), exam == null ? null : exam.getDoctorName(), exam == null ? null : exam.getDoctorCrm());
+                exam == null ? (company == null ? null : company.getCnpj()) : exam.getCompanyCnpj(), exam == null ? null : exam.getDoctorName(), exam == null ? null : exam.getDoctorCrm());
     }
 
     @Transactional
@@ -68,14 +68,18 @@ public class ExamService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Resultado inválido");
         }
         Patient patient = patients.findByIdAndTenantId(entry.getPatientId(), tenantId).orElseThrow();
-        Company company = companies.findById(entry.getCompanyId()).orElseThrow();
+        Company company = entry.getCompanyId() == null ? null : companies.findById(entry.getCompanyId()).orElseThrow();
         var doctor = users.findById(authorId).orElseThrow();
         String jobTitle = entry.getAttendanceJobTitle() != null ? entry.getAttendanceJobTitle() : patient.getJobTitle();
+        String companyName = company != null ? company.getName() : entry.getPendingCompanyName();
+        if (companyName == null || companyName.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Confira a empresa do atendimento antes de gravar");
+        }
         int version = exams.findTopByQueueEntryIdOrderByVersionNumberDesc(queueId).map(exam -> exam.getVersionNumber() + 1).orElse(1);
         MedicalExam saved = new MedicalExam(UUID.randomUUID(), tenantId, queueId, version, patient.getFullName(), patient.getBirthDate(),
-                patient.getSex(), patient.getCpf(), patient.getRg(), patient.getAddress(), patient.getCity(), jobTitle, company.getName(),
+                patient.getSex(), patient.getCpf(), patient.getRg(), patient.getAddress(), patient.getCity(), jobTitle, companyName,
                 entry.getExamType().label(), LocalDate.now(), write(clean(answers)), normalizedFit, authorId, Instant.now());
-        saved.snapshot(company.getCnpj(), doctor.getSignatureName() != null ? doctor.getSignatureName() : doctor.getFullName(), doctor.getCrm());
+        saved.snapshot(company == null ? entry.getPendingCnpj() : company.getCnpj(), doctor.getSignatureName() != null ? doctor.getSignatureName() : doctor.getFullName(), doctor.getCrm());
         exams.save(saved);
         entry.pointTo(saved.getId());
         return current(tenantId, queueId);
