@@ -4,7 +4,7 @@ import { Button } from '../components/ui/button'
 import { Card, Field } from '../components/ui/field'
 import { Input } from '../components/ui/input'
 import { Loading } from '../components/Loading'
-import { lookupCep, maskCep, maskCnpj, maskPhone } from '../components/masks'
+import { digits, lookupCep, maskCep, maskCnpj, maskPhone } from '../components/masks'
 import { api, type Session } from '../session'
 
 type Company = { id: string; cnpj: string; name: string; address: string; phone?: string; postalCode?: string }
@@ -32,8 +32,16 @@ export function CompaniesPage({ session }: { session: Session }) {
     setMessage('')
     try {
       const address = form.city && !form.address.includes(form.city) ? `${form.address} - ${form.city}` : form.address
-      const payload = { ...form, address }
-      await api(editingId ? `/api/companies/${editingId}` : '/api/companies', session.token, { method: editingId ? 'PUT' : 'POST', body: JSON.stringify(payload) })
+await api(editingId ? `/api/companies/${editingId}` : '/api/companies', session.token, {
+        method: editingId ? 'PUT' : 'POST',
+        body: JSON.stringify({
+          cnpj: digits(form.cnpj),
+          name: form.name,
+          address,
+          phone: digits(form.phone),
+          postalCode: digits(form.postalCode),
+        }),
+      })
       setEditingId('')
       setForm({ cnpj: '', name: '', address: '', phone: '', postalCode: '', city: '' })
       setMessage(editingId ? 'Empresa atualizada.' : 'Empresa gravada.')
@@ -69,8 +77,8 @@ export function CompaniesPage({ session }: { session: Session }) {
         </form>
         <ul className="divide-y divide-slate-100">
           {items.map((item) => (
-            <li key={item.id} className="flex items-center justify-between gap-2 py-2 text-sm">
-              <span><strong>{item.name}</strong><span className="text-slate-500"> — {item.cnpj || 'sem CNPJ'} — {item.address}</span></span>
+<li key={item.id} className="flex items-center justify-between gap-2 py-2 text-sm">
+              <span><strong>{item.name}</strong><span className="text-slate-500"> — {item.cnpj ? maskCnpj(item.cnpj) : 'sem CNPJ'} — {item.address}</span></span>
               {canEdit && <Button type="button" variant="ghost" size="icon" aria-label={`Editar ${item.name}`} onClick={() => { setEditingId(item.id); setForm({ cnpj: item.cnpj ? maskCnpj(item.cnpj) : '', name: item.name, address: item.address ?? '', phone: item.phone ? maskPhone(item.phone) : '', postalCode: item.postalCode ? maskCep(item.postalCode) : '', city: '' }) }}><Pencil className="h-4 w-4" /></Button>}
             </li>
           ))}
