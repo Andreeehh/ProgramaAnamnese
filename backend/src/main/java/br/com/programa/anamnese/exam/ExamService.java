@@ -44,17 +44,17 @@ public class ExamService {
     public ExamView current(UUID tenantId, UUID queueId) {
         QueueEntry entry = queue.findByIdAndTenantId(queueId, tenantId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         Patient patient = patients.findByIdAndTenantId(entry.getPatientId(), tenantId).orElseThrow();
-        Company company = companies.findById(entry.getCompanyId()).orElseThrow();
+        Company company = entry.getCompanyId() == null ? null : companies.findById(entry.getCompanyId()).orElseThrow();
         MedicalExam exam = entry.getCurrentExamId() == null ? null : exams.findById(entry.getCurrentExamId()).orElse(null);
         Map<String, String> answers = exam == null ? Map.of() : read(exam.getAnswers());
         String name = exam == null ? patient.getFullName() : exam.getPatientName();
         LocalDate birth = exam == null ? patient.getBirthDate() : exam.getBirthDate();
         String job = exam != null ? exam.getJobTitle() : entry.getAttendanceJobTitle() != null ? entry.getAttendanceJobTitle() : patient.getJobTitle();
-        String companyName = exam == null ? company.getName() : exam.getCompanyName();
+        String companyName = exam == null ? (company != null ? company.getName() : entry.getPendingCompanyName()) : exam.getCompanyName();
         return new ExamView(entry.getId(), patient.getId(), name, birth, patient.getSex(), exam == null ? patient.getCpf() : exam.getCpf(),
                 patient.getRg(), patient.getAddress(), patient.getCity(), job, companyName, exam == null ? entry.getExamType().label() : exam.getExamType(),
                 exam == null ? LocalDate.now() : exam.getExamDate(), answers, exam == null ? null : exam.getFit(), entry.getStatus().name(),
-                exam == null ? company.getCnpj() : exam.getCompanyCnpj(), exam == null ? null : exam.getDoctorName(), exam == null ? null : exam.getDoctorCrm());
+                exam == null ? (company == null ? null : company.getCnpj()) : exam.getCompanyCnpj(), exam == null ? null : exam.getDoctorName(), exam == null ? null : exam.getDoctorCrm());
     }
 
     @Transactional
@@ -68,14 +68,20 @@ public class ExamService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Resultado inválido");
         }
         Patient patient = patients.findByIdAndTenantId(entry.getPatientId(), tenantId).orElseThrow();
-        Company company = companies.findById(entry.getCompanyId()).orElseThrow();
+        Company company = entry.getCompanyId() == null ? null : companies.findById(entry.getCompanyId()).orElseThrow();
         var doctor = users.findById(authorId).orElseThrow();
         String jobTitle = entry.getAttendanceJobTitle() != null ? entry.getAttendanceJobTitle() : patient.getJobTitle();
+        String companyName = company != null ? company.getName() : entry.getPendingCompanyName();
+        List<String> missing = missingRegistration(patient, jobTitle, companyName);
+        if (!missing.isEmpty()) {
+            entry.flagReview();
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Faltam dados: " + String.join(", ", missing) + ". Confira o cadastro na recepção");
+        }
         int version = exams.findTopByQueueEntryIdOrderByVersionNumberDesc(queueId).map(exam -> exam.getVersionNumber() + 1).orElse(1);
         MedicalExam saved = new MedicalExam(UUID.randomUUID(), tenantId, queueId, version, patient.getFullName(), patient.getBirthDate(),
-                patient.getSex(), patient.getCpf(), patient.getRg(), patient.getAddress(), patient.getCity(), jobTitle, company.getName(),
+                patient.getSex(), patient.getCpf(), patient.getRg(), patient.getAddress(), patient.getCity(), jobTitle, companyName,
                 entry.getExamType().label(), LocalDate.now(), write(clean(answers)), normalizedFit, authorId, Instant.now());
-        saved.snapshot(company.getCnpj(), doctor.getSignatureName() != null ? doctor.getSignatureName() : doctor.getFullName(), doctor.getCrm());
+        saved.snapshot(company == null ? entry.getPendingCnpj() : company.getCnpj(), doctor.getSignatureName() != null ? doctor.getSignatureName() : doctor.getFullName(), doctor.getCrm());
         exams.save(saved);
         entry.pointTo(saved.getId());
         return current(tenantId, queueId);
@@ -94,6 +100,21 @@ public class ExamService {
         entry.finish(Instant.now());
     }
 
+    public List<DoneExam> finished(UUID tenantId, String patient, LocalDate date) {
+        String name = patient == null ? "" : patient.trim().toLowerCase();
+        return queue.findByTenantIdAndStatusInOrderByArrivedAt(tenantId, List.of(QueueStatus.FINALIZADO)).stream()
+                .filter(entry -> entry.getCurrentExamId() != null)
+                .map(entry -> {
+                    MedicalExam exam = exams.findById(entry.getCurrentExamId()).orElseThrow();
+                    return new DoneExam(entry.getId(), exam.getPatientName(), exam.getCompanyName(), exam.getJobTitle(), exam.getExamDate(), exam.getExamType(), exam.getFit());
+                })
+                .filter(item -> name.isEmpty() || item.patientName().toLowerCase().contains(name))
+                .filter(item -> date == null || date.equals(item.examDate()))
+                .sorted((left, right) -> right.examDate().compareTo(left.examDate()))
+                .limit(10)
+                .toList();
+    }
+
     public List<HistoryItem> history(UUID tenantId, UUID patientId) {
         Patient patient = patients.findByIdAndTenantId(patientId, tenantId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         return queue.findByTenantIdAndPatientIdOrderByArrivedAtDesc(tenantId, patientId).stream()
@@ -103,6 +124,22 @@ public class ExamService {
                     return new HistoryItem(entry.getId(), exam.getExamDate(), exam.getExamType(), exam.getFit(), exam.getVersionNumber());
                 })
                 .toList();
+    }
+
+    private List<String> missingRegistration(Patient patient, String jobTitle, String companyName) {
+        List<String> missing = new java.util.ArrayList<>();
+        if (patient.getBirthDate() == null) missing.add("nascimento");
+        if (blank(patient.getSex())) missing.add("sexo");
+        if (blank(patient.getRg())) missing.add("RG");
+        if (blank(patient.getAddress())) missing.add("endereço");
+        if (blank(patient.getCity())) missing.add("cidade");
+        if (blank(jobTitle)) missing.add("cargo");
+        if (blank(companyName)) missing.add("empresa");
+        return missing;
+    }
+
+    private static boolean blank(String value) {
+        return value == null || value.isBlank();
     }
 
     private Map<String, String> clean(Map<String, String> answers) {
@@ -139,4 +176,5 @@ public class ExamService {
             Map<String, String> answers, String fit, String status, String companyCnpj, String doctorName, String doctorCrm) {}
 
     public record HistoryItem(UUID queueId, LocalDate examDate, String examType, String fit, int version) {}
+    public record DoneExam(UUID queueId, String patientName, String companyName, String jobTitle, LocalDate examDate, String examType, String fit) {}
 }

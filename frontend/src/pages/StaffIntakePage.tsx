@@ -23,6 +23,9 @@ type Review = {
   birthDate: string | null
   sex: string | null
   phone: string | null
+  rg: string | null
+  patientAddress: string | null
+  patientCity: string | null
   companyId: string | null
   cnpj: string | null
   companyName: string
@@ -41,6 +44,9 @@ export function StaffIntakePage({ session }: { session: Session }) {
   const [birthDate, setBirthDate] = useState('')
   const [sex, setSex] = useState('')
   const [phone, setPhone] = useState('')
+  const [rg, setRg] = useState('')
+  const [patientAddress, setPatientAddress] = useState('')
+  const [patientCity, setPatientCity] = useState('')
   const [companyId, setCompanyId] = useState('')
   const [cnpj, setCnpj] = useState('')
   const [companyName, setCompanyName] = useState('')
@@ -60,6 +66,9 @@ export function StaffIntakePage({ session }: { session: Session }) {
       setBirthDate(review.birthDate ?? '')
       setSex(review.sex ?? '')
       setPhone(review.phone ?? '')
+      setRg(review.rg ?? '')
+      setPatientAddress(review.patientAddress ?? '')
+      setPatientCity(review.patientCity ?? '')
       setCompanyId(review.companyId ?? '')
       setCnpj(review.cnpj ? maskCnpj(review.cnpj) : '')
       setCompanyName(review.companyName ?? '')
@@ -128,7 +137,7 @@ export function StaffIntakePage({ session }: { session: Session }) {
     try {
       await api(`/api/queue/${queueId}/review`, session.token, {
         method: 'PUT',
-        body: JSON.stringify({ name, birthDate: birthDate || null, sex, phone, companyId: companyId || null, cnpj, companyName, address: fullAddress, companyPhone, postalCode, jobTitle, examType }),
+        body: JSON.stringify({ name, birthDate: birthDate || null, sex, phone, rg, patientAddress, patientCity, companyId: companyId || null, cnpj, companyName, address: fullAddress, companyPhone, postalCode, jobTitle, examType }),
       })
       navigate('/recepcao')
     } catch (error) {
@@ -149,6 +158,9 @@ export function StaffIntakePage({ session }: { session: Session }) {
         </Select>
       </Field>
       <Field label="Telefone"><Input value={phone} onChange={(e) => setPhone(maskPhone(e.target.value))} /></Field>
+      <Field label="RG"><Input value={rg} onChange={(e) => setRg(e.target.value)} /></Field>
+      <Field label="Endereço do paciente"><Input value={patientAddress} onChange={(e) => setPatientAddress(e.target.value)} /></Field>
+      <Field label="Cidade do paciente"><Input value={patientCity} onChange={(e) => setPatientCity(e.target.value)} /></Field>
       <h3 className="pt-2 text-sm font-semibold">Empresa</h3>
       <p className="text-sm text-slate-500">Complete ou corrija os mesmos dados do cadastro de empresas. CNPJ de outra empresa já cadastrada passa a usar esse cadastro.</p>
       <Field label="CNPJ"><Input value={cnpj} onChange={(e) => { setCnpj(maskCnpj(e.target.value)); setCompanyId(''); setLockedName(false) }} onBlur={() => void searchCnpj()} /></Field>

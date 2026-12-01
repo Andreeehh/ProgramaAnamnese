@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.List;
 
 @Entity
 @Table(name = "queue_entry")
@@ -47,6 +48,8 @@ public class QueueEntry {
     private String pendingCnpj;
     @Column(name = "pending_company_name", length = 80)
     private String pendingCompanyName;
+    @Column(name = "missing_fields", length = 200)
+    private String missingFields;
 
     protected QueueEntry() {}
 
@@ -82,6 +85,21 @@ public class QueueEntry {
     public void setPendingCompany(String cnpj, String name) {
         this.pendingCnpj = cnpj;
         this.pendingCompanyName = name;
+    }
+
+    public void flagReview() {
+        this.intakeStatus = "REVISAR";
+        this.missingFields = "";
+    }
+
+    public void flagReview(List<String> missing) {
+        this.intakeStatus = "REVISAR";
+        this.missingFields = String.join(", ", missing);
+    }
+
+    public void clearReview() {
+        this.intakeStatus = "CONCLUIDO";
+        this.missingFields = "";
     }
 
     public void changeExamType(ExamType examType) {
@@ -120,6 +138,7 @@ public class QueueEntry {
     public UUID getTenantId() { return tenantId; }
     public UUID getPublicToken() { return publicToken; }
     public String getIntakeStatus() { return intakeStatus; }
+    public String getMissingFields() { return missingFields; }
     public String getAttendanceJobTitle() { return attendanceJobTitle; }
     public String getPendingCnpj() { return pendingCnpj; }
     public String getPendingCompanyName() { return pendingCompanyName; }

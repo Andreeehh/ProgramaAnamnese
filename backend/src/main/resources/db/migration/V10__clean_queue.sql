@@ -1,0 +1,1 @@
+truncate table medical_exam, queue_entry;

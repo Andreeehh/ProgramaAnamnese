@@ -8,6 +8,7 @@ import { PatientsPage } from './pages/PatientsPage'
 import { AsoPage } from './pages/AsoPage'
 import { CompleteExamPage } from './pages/CompleteExamPage'
 import { ExamPage } from './pages/ExamPage'
+import { FinishedExamsPage } from './pages/FinishedExamsPage'
 import { ClinicQrPage } from './pages/ClinicQrPage'
 import { PublicIntakePage } from './pages/PublicIntakePage'
 import { PublicQueuePage } from './pages/PublicQueuePage'
@@ -31,7 +32,8 @@ export default function App() {
           <Route path="/usuarios" element={session?.role === 'MASTER' ? <UsersPage session={session} /> : <Navigate to="/recepcao" replace />} />
           <Route path="/recepcao" element={session && session.role !== 'MASTER' ? <ReceptionPage session={session} /> : <Navigate to="/clinicas" replace />} />
           <Route path="/atendimento/:queueId" element={session && session.role !== 'MASTER' ? <ExamPage session={session} /> : <Navigate to="/clinicas" replace />} />
-          <Route path="/atendimento/:queueId/completo" element={session?.role === 'MEDICO' ? <CompleteExamPage session={session} /> : <Navigate to="/recepcao" replace />} />
+          <Route path="/atendimento/:queueId/completo" element={session && session.role !== 'MASTER' ? <CompleteExamPage session={session} /> : <Navigate to="/clinicas" replace />} />
+          <Route path="/exames" element={session && session.role !== 'MASTER' ? <FinishedExamsPage session={session} /> : <Navigate to="/clinicas" replace />} />
           <Route path="/atendimento/:queueId/aso" element={session?.role === 'MEDICO' ? <AsoPage session={session} /> : <Navigate to="/recepcao" replace />} />
           <Route path="/recepcao/qr/:token" element={session?.role === 'SECRETARIA' ? <QrPage /> : <Navigate to="/recepcao" replace />} />
           <Route path="/recepcao/qr-clinica" element={session && session.role !== 'MASTER' ? <ClinicQrPage session={session} /> : <Navigate to="/entrar" replace />} />

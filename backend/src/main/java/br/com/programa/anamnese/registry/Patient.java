@@ -97,6 +97,21 @@ public class Patient {
         }
     }
 
+    public void confirmExamData(String rg, String address, String city, String jobTitle) {
+        if (rg != null && !rg.isBlank()) {
+            this.rg = rg.trim();
+        }
+        if (address != null && !address.isBlank()) {
+            this.address = address.trim();
+        }
+        if (city != null && !city.isBlank()) {
+            this.city = city.trim();
+        }
+        if (jobTitle != null && !jobTitle.isBlank()) {
+            this.jobTitle = jobTitle.trim();
+        }
+    }
+
     public boolean profileIncomplete() {
         return birthDate == null || blank(sex) || blank(rg) || blank(address) || blank(city) || blank(jobTitle) || blank(birthplace) || companyId == null;
     }
