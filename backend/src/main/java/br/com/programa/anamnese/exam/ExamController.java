@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
@@ -25,6 +26,14 @@ public class ExamController {
     public ExamController(CurrentActor actor, ExamService exams) {
         this.actor = actor;
         this.exams = exams;
+    }
+
+    @GetMapping("/queue/{queueId}/consulta")
+    public ExamService.ExamView consulta(@RequestHeader(value = CurrentActor.TENANT_HEADER, required = false) String tenant, @PathVariable UUID queueId) {
+        if (actor.user().getRole() != UserRole.MEDICO) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        return exams.current(actor.tenantId(tenant), queueId);
     }
 
     @GetMapping("/queue/{queueId}")
@@ -44,6 +53,7 @@ public class ExamController {
     }
 
     @PostMapping("/queue/{queueId}/finish")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public void finish(@RequestHeader(value = CurrentActor.TENANT_HEADER, required = false) String tenant, @PathVariable UUID queueId) {
         if (actor.user().getRole() != UserRole.MEDICO) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);

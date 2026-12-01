@@ -17,13 +17,13 @@ public class Company {
     @Column(name = "tenant_id", nullable = false)
     private UUID tenantId;
 
-    @Column(nullable = false, length = 20)
+    @Column(length = 20)
     private String cnpj;
 
     @Column(nullable = false, length = 80)
     private String name;
 
-    @Column(nullable = false, length = 150)
+    @Column(length = 150)
     private String address;
 
     @Column(length = 11)

@@ -35,6 +35,16 @@ public class QueueService {
     }
 
     @Transactional
+    public QueueEntry call(UUID tenantId, UUID id) {
+        QueueEntry entry = lock(tenantId, id);
+        if (entry.getStatus() != QueueStatus.AGUARDANDO) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Só é possível chamar quem está aguardando");
+        }
+        entry.call(Instant.now());
+        return entry;
+    }
+
+    @Transactional
     public QueueEntry callNext(UUID tenantId) {
         List<QueueEntry> waiting = entries.lockWaiting(tenantId);
         if (waiting.isEmpty()) {
@@ -65,8 +75,10 @@ public class QueueService {
         return entry;
     }
 
+    @Transactional
     public QueueBoard board(UUID tenantId) {
         List<QueueEntry> open = entries.findByTenantIdAndStatusInOrderByArrivedAt(tenantId, OPEN);
+        open.forEach(QueueEntry::ensureToken);
         QueueEntry current = open.stream().filter(entry -> entry.getStatus() == QueueStatus.EM_ATENDIMENTO).findFirst().orElse(null);
         QueueEntry called = open.stream().filter(entry -> entry.getStatus() == QueueStatus.CHAMADO).findFirst().orElse(null);
         List<QueueEntry> waiting = open.stream().filter(entry -> entry.getStatus() == QueueStatus.AGUARDANDO).toList();
@@ -86,7 +98,7 @@ public class QueueService {
             return null;
         }
         Patient patient = patients.findById(entry.getPatientId()).orElseThrow();
-        return new QueueView(entry.getId(), patient.getFullName(), entry.getExamType().label(), entry.getStatus(), entry.getArrivedAt(), entry.getStartedAt());
+        return new QueueView(entry.getId(), patient.getFullName(), entry.getExamType().label(), entry.getStatus(), entry.getArrivedAt(), entry.getStartedAt(), entry.getPublicToken(), entry.getIntakeStatus());
     }
 
     private static QueueEntry first(List<QueueEntry> entries) {
@@ -99,7 +111,7 @@ public class QueueService {
         }
     }
 
-    public record QueueView(UUID id, String patientName, String examType, QueueStatus status, Instant arrivedAt, Instant startedAt) {}
+    public record QueueView(UUID id, String patientName, String examType, QueueStatus status, Instant arrivedAt, Instant startedAt, UUID publicToken, String intakeStatus) {}
 
     public record QueueBoard(QueueView inCare, QueueView next, List<QueueView> waiting) {}
 }

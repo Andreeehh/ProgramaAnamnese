@@ -29,8 +29,13 @@ export function apiUrl(path: string) {
 export async function api(path: string, token: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers)
   headers.set('Authorization', `Bearer ${token}`)
+  const session = loadSession()
+  if (session?.tenantIds.length === 1) headers.set('X-Tenant-Id', session.tenantIds[0])
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
   const response = await fetch(apiUrl(path), { ...init, headers })
+  if (response.status === 401) {
+    throw new Error('Sessão não autorizada. Entre novamente.')
+  }
   if (!response.ok) {
     let message = 'Não foi possível concluir a operação.'
     try {
@@ -42,5 +47,7 @@ export async function api(path: string, token: string, init: RequestInit = {}) {
     throw new Error(message)
   }
   if (response.status === 204) return null
-  return response.json()
+  const text = await response.text()
+  if (!text) return null
+  return JSON.parse(text)
 }

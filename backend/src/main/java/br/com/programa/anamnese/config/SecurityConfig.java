@@ -1,6 +1,7 @@
 package br.com.programa.anamnese.config;
 
 import br.com.programa.anamnese.security.JwtAuthFilter;
+import br.com.programa.anamnese.security.PublicRateLimitFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,7 +16,6 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -25,7 +25,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class SecurityConfig {
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthFilter jwtAuthFilter,
+    SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthFilter jwtAuthFilter, PublicRateLimitFilter rateLimitFilter,
             @Value("${CORS_ALLOWED_ORIGINS:}") String corsOrigins) throws Exception {
         return http
                 .csrf(AbstractHttpConfigurer::disable)
@@ -44,19 +44,24 @@ public class SecurityConfig {
                         }))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                        .requestMatchers("/api/public/**", "/error").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("MASTER")
                         .requestMatchers(HttpMethod.POST, "/api/companies", "/api/patients").hasRole("SECRETARIA")
-                        .requestMatchers(HttpMethod.PUT, "/api/companies/**", "/api/patients/**").hasRole("SECRETARIA")
+                        .requestMatchers(HttpMethod.PUT, "/api/companies/**", "/api/patients/**").hasAnyRole("SECRETARIA", "MEDICO")
                         .requestMatchers(HttpMethod.GET, "/api/companies", "/api/patients", "/api/queue").hasAnyRole("SECRETARIA", "MEDICO")
                         .requestMatchers(HttpMethod.POST, "/api/queue").hasRole("SECRETARIA")
                         .requestMatchers(HttpMethod.POST, "/api/queue/next", "/api/queue/*/start").hasRole("MEDICO")
+                        .requestMatchers(HttpMethod.POST, "/api/queue/*/call").hasRole("SECRETARIA")
+                        .requestMatchers(HttpMethod.GET, "/api/queue/*/review").hasRole("SECRETARIA")
+                        .requestMatchers(HttpMethod.PUT, "/api/queue/*/review", "/api/queue/*/intake").hasRole("SECRETARIA")
                         .requestMatchers(HttpMethod.GET, "/api/exams/**").hasAnyRole("SECRETARIA", "MEDICO")
                         .requestMatchers(HttpMethod.PUT, "/api/exams/**").hasRole("MEDICO")
                         .requestMatchers(HttpMethod.POST, "/api/exams/**").hasRole("MEDICO")
                         .requestMatchers(HttpMethod.POST, "/api/queue/*/cancel").hasAnyRole("SECRETARIA", "MEDICO")
                         .anyRequest().authenticated())
-                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(jwtAuthFilter, org.springframework.security.web.context.SecurityContextHolderFilter.class)
+                .addFilterBefore(rateLimitFilter, JwtAuthFilter.class)
                 .build();
     }
 

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Pencil } from 'lucide-react'
 import { Button } from '../components/ui/button'
 import { Card, Field } from '../components/ui/field'
 import { Input } from '../components/ui/input'
@@ -9,9 +10,11 @@ import { api, type Session } from '../session'
 type Company = { id: string; cnpj: string; name: string; address: string; phone?: string; postalCode?: string }
 
 export function CompaniesPage({ session }: { session: Session }) {
-  const canWrite = session.role === 'SECRETARIA'
+  const canCreate = session.role === 'SECRETARIA'
+  const canEdit = session.role === 'SECRETARIA' || session.role === 'MEDICO'
   const [items, setItems] = useState<Company[]>([])
   const [query, setQuery] = useState('')
+  const [editingId, setEditingId] = useState('')
   const [form, setForm] = useState({ cnpj: '', name: '', address: '', phone: '', postalCode: '', city: '' })
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
@@ -29,9 +32,11 @@ export function CompaniesPage({ session }: { session: Session }) {
     setMessage('')
     try {
       const address = form.city && !form.address.includes(form.city) ? `${form.address} - ${form.city}` : form.address
-      await api('/api/companies', session.token, { method: 'POST', body: JSON.stringify({ ...form, address }) })
+      const payload = { ...form, address }
+      await api(editingId ? `/api/companies/${editingId}` : '/api/companies', session.token, { method: editingId ? 'PUT' : 'POST', body: JSON.stringify(payload) })
+      setEditingId('')
       setForm({ cnpj: '', name: '', address: '', phone: '', postalCode: '', city: '' })
-      setMessage('Empresa gravada.')
+      setMessage(editingId ? 'Empresa atualizada.' : 'Empresa gravada.')
       await load('')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Falha ao gravar.')
@@ -64,15 +69,15 @@ export function CompaniesPage({ session }: { session: Session }) {
         </form>
         <ul className="divide-y divide-slate-100">
           {items.map((item) => (
-            <li key={item.id} className="py-2 text-sm">
-              <strong>{item.name}</strong>
-              <span className="text-slate-500"> — {item.cnpj || 'sem CNPJ'} — {item.address}</span>
+            <li key={item.id} className="flex items-center justify-between gap-2 py-2 text-sm">
+              <span><strong>{item.name}</strong><span className="text-slate-500"> — {item.cnpj || 'sem CNPJ'} — {item.address}</span></span>
+              {canEdit && <Button type="button" variant="ghost" size="icon" aria-label={`Editar ${item.name}`} onClick={() => { setEditingId(item.id); setForm({ cnpj: item.cnpj ? maskCnpj(item.cnpj) : '', name: item.name, address: item.address ?? '', phone: item.phone ? maskPhone(item.phone) : '', postalCode: item.postalCode ? maskCep(item.postalCode) : '', city: '' }) }}><Pencil className="h-4 w-4" /></Button>}
             </li>
           ))}
         </ul>
       </Card>
-      {canWrite && (
-        <Card title="Nova empresa">
+      {(canCreate || editingId) && (
+        <Card title={editingId ? 'Editar empresa' : 'Nova empresa'}>
           <form onSubmit={submit} className="grid gap-3 md:grid-cols-3">
             <Field label="CNPJ"><Input value={form.cnpj} onChange={(e) => setForm({ ...form, cnpj: maskCnpj(e.target.value) })} /></Field>
             <Field label="Telefone"><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: maskPhone(e.target.value) })} /></Field>
@@ -80,7 +85,10 @@ export function CompaniesPage({ session }: { session: Session }) {
             <Field label="Nome"><Input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
             <Field label="Endereço"><Input required value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></Field>
             <Field label="Cidade"><Input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} /></Field>
-            <Button type="submit" className="md:col-span-3 w-fit">Cadastrar</Button>
+            <div className="flex gap-2 md:col-span-3">
+              <Button type="submit" className="w-fit">{editingId ? 'Salvar' : 'Cadastrar'}</Button>
+              {editingId && <Button type="button" variant="outline" onClick={() => { setEditingId(''); setForm({ cnpj: '', name: '', address: '', phone: '', postalCode: '', city: '' }) }}>Cancelar</Button>}
+            </div>
             {message && <p className="text-sm text-slate-600 md:col-span-3">{message}</p>}
           </form>
         </Card>

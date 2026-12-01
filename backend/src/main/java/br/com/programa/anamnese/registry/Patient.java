@@ -16,25 +16,25 @@ public class Patient {
     private UUID id;
     @Column(name = "tenant_id", nullable = false)
     private UUID tenantId;
-    @Column(name = "company_id", nullable = false)
+    @Column(name = "company_id")
     private UUID companyId;
     @Column(name = "full_name", nullable = false, length = 80)
     private String fullName;
-    @Column(name = "birth_date", nullable = false)
+    @Column(name = "birth_date")
     private LocalDate birthDate;
-    @Column(nullable = false, length = 1)
+    @Column(length = 1)
     private String sex;
     @Column(name = "skin_color", length = 15)
     private String skinColor;
-    @Column(name = "marital_status", nullable = false, length = 15)
+    @Column(name = "marital_status", length = 15)
     private String maritalStatus;
     @Column(nullable = false, length = 11)
     private String cpf;
-    @Column(nullable = false, length = 11)
+    @Column(length = 11)
     private String rg;
-    @Column(nullable = false, length = 150)
+    @Column(length = 150)
     private String address;
-    @Column(nullable = false, length = 60)
+    @Column(length = 60)
     private String city;
 
     @Column(length = 11)
@@ -42,13 +42,13 @@ public class Patient {
 
     @Column(name = "postal_code", length = 8)
     private String postalCode;
-    @Column(name = "job_title", nullable = false, length = 40)
+    @Column(name = "job_title", length = 40)
     private String jobTitle;
     @Column(name = "father_name", length = 100)
     private String fatherName;
     @Column(name = "mother_name", length = 100)
     private String motherName;
-    @Column(nullable = false, length = 40)
+    @Column(length = 40)
     private String birthplace;
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -77,6 +77,32 @@ public class Patient {
         this.phone = phone;
         this.postalCode = postalCode;
         this.createdAt = createdAt;
+    }
+
+    public void confirmPersonal(String fullName, LocalDate birthDate) {
+        if (fullName != null && !fullName.isBlank()) {
+            this.fullName = fullName.trim();
+        }
+        if (birthDate != null) {
+            this.birthDate = birthDate;
+        }
+    }
+
+    public void confirmContact(String sex, String phone) {
+        if (sex != null && !sex.isBlank()) {
+            this.sex = sex.trim();
+        }
+        if (phone != null && !phone.isBlank()) {
+            this.phone = phone.trim();
+        }
+    }
+
+    public boolean profileIncomplete() {
+        return birthDate == null || blank(sex) || blank(rg) || blank(address) || blank(city) || blank(jobTitle) || blank(birthplace) || companyId == null;
+    }
+
+    private static boolean blank(String value) {
+        return value == null || value.isBlank();
     }
 
     public void update(UUID companyId, String fullName, LocalDate birthDate, String sex, String skinColor,

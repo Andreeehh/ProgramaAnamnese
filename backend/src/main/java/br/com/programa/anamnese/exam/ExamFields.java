@@ -11,7 +11,14 @@ public final class ExamFields {
             "semPertoEsq", "semPertoDir", "semLongeEsq", "semLongeDir", "comPertoEsq", "comPertoDir", "comLongeEsq", "comLongeDir",
             "cores", "ouvidos", "respiratorio", "coracao", "varizes", "circulatorioColateral",
             "abdomen", "cicatrizes", "aneis", "outrosAchados", "genito", "osteo", "nervoso", "romberg", "psiquismo", "endocrino",
-            "antivariolica", "antitetanica", "outrasVacinas");
+            "antivariolica", "antitetanica", "outrasVacinas",
+            "antecedentesPessoais", "afastamentoTrabalho", "cirurgias", "acidentesTexto", "pcd",
+            "antecedentesTrabalhistas", "hv", "queixas", "fc",
+            "visaoSemDPerto", "visaoSemDLonge", "visaoSemEPerto", "visaoSemELonge",
+            "visaoComDPerto", "visaoComDLonge", "visaoComEPerto", "visaoComELonge",
+            "aparelhoRespiratorio", "aparelhoCirculatorio", "abdomenTexto", "aparelhoOsteoarticular",
+            "riscos", "ausenciaRiscos", "riscoOutros", "complementares", "complementarOutras",
+            "asoConclusao", "restricoes");
 
     private ExamFields() {}
 }

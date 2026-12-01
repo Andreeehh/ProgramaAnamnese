@@ -1,5 +1,6 @@
 package br.com.programa.anamnese.exam;
 
+import br.com.programa.anamnese.identity.UserAccountRepository;
 import br.com.programa.anamnese.queue.QueueEntry;
 import br.com.programa.anamnese.queue.QueueRepository;
 import br.com.programa.anamnese.queue.QueueStatus;
@@ -28,13 +29,15 @@ public class ExamService {
     private final PatientRepository patients;
     private final CompanyRepository companies;
     private final MedicalExamRepository exams;
+    private final UserAccountRepository users;
     private final ObjectMapper json;
 
-    public ExamService(QueueRepository queue, PatientRepository patients, CompanyRepository companies, MedicalExamRepository exams, ObjectMapper json) {
+    public ExamService(QueueRepository queue, PatientRepository patients, CompanyRepository companies, MedicalExamRepository exams, UserAccountRepository users, ObjectMapper json) {
         this.queue = queue;
         this.patients = patients;
         this.companies = companies;
         this.exams = exams;
+        this.users = users;
         this.json = json;
     }
 
@@ -44,9 +47,14 @@ public class ExamService {
         Company company = companies.findById(entry.getCompanyId()).orElseThrow();
         MedicalExam exam = entry.getCurrentExamId() == null ? null : exams.findById(entry.getCurrentExamId()).orElse(null);
         Map<String, String> answers = exam == null ? Map.of() : read(exam.getAnswers());
-        return new ExamView(entry.getId(), patient.getId(), patient.getFullName(), patient.getBirthDate(), patient.getSex(), patient.getCpf(),
-                patient.getRg(), patient.getAddress(), patient.getCity(), patient.getJobTitle(), company.getName(), entry.getExamType().label(),
-                exam == null ? LocalDate.now() : exam.getExamDate(), answers, exam == null ? null : exam.getFit(), entry.getStatus().name());
+        String name = exam == null ? patient.getFullName() : exam.getPatientName();
+        LocalDate birth = exam == null ? patient.getBirthDate() : exam.getBirthDate();
+        String job = exam != null ? exam.getJobTitle() : entry.getAttendanceJobTitle() != null ? entry.getAttendanceJobTitle() : patient.getJobTitle();
+        String companyName = exam == null ? company.getName() : exam.getCompanyName();
+        return new ExamView(entry.getId(), patient.getId(), name, birth, patient.getSex(), exam == null ? patient.getCpf() : exam.getCpf(),
+                patient.getRg(), patient.getAddress(), patient.getCity(), job, companyName, exam == null ? entry.getExamType().label() : exam.getExamType(),
+                exam == null ? LocalDate.now() : exam.getExamDate(), answers, exam == null ? null : exam.getFit(), entry.getStatus().name(),
+                exam == null ? company.getCnpj() : exam.getCompanyCnpj(), exam == null ? null : exam.getDoctorName(), exam == null ? null : exam.getDoctorCrm());
     }
 
     @Transactional
@@ -61,10 +69,14 @@ public class ExamService {
         }
         Patient patient = patients.findByIdAndTenantId(entry.getPatientId(), tenantId).orElseThrow();
         Company company = companies.findById(entry.getCompanyId()).orElseThrow();
+        var doctor = users.findById(authorId).orElseThrow();
+        String jobTitle = entry.getAttendanceJobTitle() != null ? entry.getAttendanceJobTitle() : patient.getJobTitle();
         int version = exams.findTopByQueueEntryIdOrderByVersionNumberDesc(queueId).map(exam -> exam.getVersionNumber() + 1).orElse(1);
-        MedicalExam saved = exams.save(new MedicalExam(UUID.randomUUID(), tenantId, queueId, version, patient.getFullName(), patient.getBirthDate(),
-                patient.getSex(), patient.getCpf(), patient.getRg(), patient.getAddress(), patient.getCity(), patient.getJobTitle(), company.getName(),
-                entry.getExamType().label(), LocalDate.now(), write(clean(answers)), normalizedFit, authorId, Instant.now()));
+        MedicalExam saved = new MedicalExam(UUID.randomUUID(), tenantId, queueId, version, patient.getFullName(), patient.getBirthDate(),
+                patient.getSex(), patient.getCpf(), patient.getRg(), patient.getAddress(), patient.getCity(), jobTitle, company.getName(),
+                entry.getExamType().label(), LocalDate.now(), write(clean(answers)), normalizedFit, authorId, Instant.now());
+        saved.snapshot(company.getCnpj(), doctor.getSignatureName() != null ? doctor.getSignatureName() : doctor.getFullName(), doctor.getCrm());
+        exams.save(saved);
         entry.pointTo(saved.getId());
         return current(tenantId, queueId);
     }
@@ -76,8 +88,8 @@ public class ExamService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Grave a ficha antes de finalizar");
         }
         MedicalExam exam = exams.findById(entry.getCurrentExamId()).orElseThrow();
-        if (exam.getFit() == null) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Informe APTO ou INAPTO");
+        if (exam.getFit() == null || !read(exam.getAnswers()).containsKey("asoConclusao")) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Informe o resultado clínico e a conclusão do ASO");
         }
         entry.finish(Instant.now());
     }
@@ -97,11 +109,12 @@ public class ExamService {
         Map<String, String> clean = new LinkedHashMap<>();
         if (answers == null) return clean;
         answers.forEach((key, value) -> {
-            if (!ExamFields.KEYS.contains(key)) {
+            if (!ExamFields.KEYS.contains(key) && !key.startsWith("complementarData_") && !key.equals("complementarOutrasData")) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Campo não reconhecido");
             }
             if (value != null && !value.isBlank()) clean.put(key, value.trim());
         });
+        OccupationalRules.validate(clean);
         return clean;
     }
 
@@ -123,7 +136,7 @@ public class ExamService {
 
     public record ExamView(UUID queueId, UUID patientId, String patientName, LocalDate birthDate, String sex, String cpf, String rg,
             String address, String city, String jobTitle, String companyName, String examType, LocalDate examDate,
-            Map<String, String> answers, String fit, String status) {}
+            Map<String, String> answers, String fit, String status, String companyCnpj, String doctorName, String doctorCrm) {}
 
     public record HistoryItem(UUID queueId, LocalDate examDate, String examType, String fit, int version) {}
 }

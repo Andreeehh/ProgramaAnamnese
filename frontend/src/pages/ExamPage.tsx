@@ -1,19 +1,51 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Button } from '../components/ui/button'
-import { Card, Field } from '../components/ui/field'
+import { Field } from '../components/ui/field'
 import { Input, Select } from '../components/ui/input'
 import { api, type Session } from '../session'
-import { defaultExamGroups, formatDateBr, visibleGroups, type FormGroup } from './examForm'
+import { formatDateBr } from './examForm'
+
+const history = [
+  ['antecedentesPessoais', 'Antecedentes pessoais'],
+  ['afastamentoTrabalho', 'Afastamento do trabalho'],
+  ['cirurgias', 'Cirurgias'],
+  ['acidentesTexto', 'Acidentes'],
+  ['pcd', 'P.C.D.'],
+  ['antecedentesTrabalhistas', 'Antecedentes trabalhistas'],
+  ['hv', 'H.V.'],
+  ['queixas', 'Queixas e duração'],
+] as const
+
+const physical = [
+  ['aparelhoRespiratorio', 'Aparelho respiratório'],
+  ['aparelhoCirculatorio', 'Aparelho circulatório'],
+  ['abdomenTexto', 'Abdômen'],
+  ['aparelhoOsteoarticular', 'Aparelho osteoarticular'],
+] as const
+
+const risks = [
+  ['calor', 'Calor'], ['umidade', 'Umidade'], ['frio', 'Frio'], ['radiacao', 'Radiação não-ionizante'], ['ruido', 'Ruído'],
+  ['gases', 'Gases'], ['solventes', 'Solventes'], ['poeiras', 'Poeiras'], ['limpeza', 'Produtos de limpeza'], ['tintas', 'Tintas'],
+  ['microorganismos', 'Microorganismos'], ['peso', 'Movimentação de pesos'], ['esforco', 'Esforço físico'],
+  ['repetitivos', 'Movimentos repetitivos'], ['postura', 'Postura inadequada'], ['sentado', 'Predominantemente sentado'], ['empe', 'Predominantemente em pé'],
+] as const
+
+const complementares = [
+  ['avaliacao', 'Avaliação clínica'], ['audiometria', 'Audiometria'], ['espirometria', 'Espirometria'], ['ecg', 'ECG'],
+  ['hemograma', 'Hemograma'], ['chagas', 'Chagas'], ['glicemia', 'Glicemia'], ['rx', 'RX do tórax'],
+  ['acuidade', 'Acuidade visual'], ['coproparasitologico', 'Coproparasitológico'], ['coprocultura', 'Coprocultura'], ['vdrl', 'VDRL'],
+] as const
 
 type Exam = {
   patientName: string
   birthDate: string
-  sex: string
   cpf: string
   companyName: string
+  companyCnpj?: string
   examType: string
   jobTitle: string
+  examDate: string
   answers: Record<string, string>
   fit: string | null
   status: string
@@ -22,13 +54,11 @@ type Exam = {
 export function ExamPage({ session }: { session: Session }) {
   const { queueId } = useParams()
   const navigate = useNavigate()
+  const [tab, setTab] = useState<'exame' | 'aso'>('exame')
   const [exam, setExam] = useState<Exam | null>(null)
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [fit, setFit] = useState('')
   const [message, setMessage] = useState('')
-  const [tab, setTab] = useState(0)
-  const panel = useRef<HTMLDivElement>(null)
-  const focusEnd = useRef(false)
 
   useEffect(() => {
     void api(`/api/exams/queue/${queueId}`, session.token).then((loaded: Exam) => {
@@ -38,40 +68,8 @@ export function ExamPage({ session }: { session: Session }) {
     })
   }, [queueId, session.token])
 
-  const groups = exam ? visibleGroups(defaultExamGroups, exam.sex) : []
-  const current = groups[tab]
-
-  useEffect(() => {
-    const nodes = panel.current?.querySelectorAll<HTMLElement>('[data-nav]')
-    const target = focusEnd.current ? nodes?.[nodes.length - 1] : nodes?.[0]
-    focusEnd.current = false
-    target?.focus()
-  }, [tab, exam])
-
-  function valueOf(key: string) {
-    return key === 'fit' ? fit : (answers[key] ?? '')
-  }
-
-  function setValue(key: string, value: string) {
-    if (key === 'fit') setFit(value)
-    else setAnswers({ ...answers, [key]: value })
-  }
-
-  function moveTab(next: number) {
-    setTab(Math.min(Math.max(next, 0), Math.max(groups.length - 1, 0)))
-  }
-
-  function onFieldKey(event: KeyboardEvent, index: number, count: number) {
-    if (event.key !== 'Tab') return
-    if (!event.shiftKey && index === count - 1 && tab < groups.length - 1) {
-      event.preventDefault()
-      moveTab(tab + 1)
-    }
-    if (event.shiftKey && index === 0 && tab > 0) {
-      event.preventDefault()
-      focusEnd.current = true
-      moveTab(tab - 1)
-    }
+  function set(key: string, value: string) {
+    setAnswers((current) => ({ ...current, [key]: value }))
   }
 
   async function persist() {
@@ -80,13 +78,14 @@ export function ExamPage({ session }: { session: Session }) {
       body: JSON.stringify({ answers, fit: fit || null }),
     })
     setExam(saved)
+    setAnswers(saved.answers ?? {})
   }
 
   async function save() {
     setMessage('')
     try {
       await persist()
-      setMessage('Ficha gravada.')
+      setMessage('Atendimento gravado.')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Falha ao gravar.')
     }
@@ -103,68 +102,118 @@ export function ExamPage({ session }: { session: Session }) {
     }
   }
 
-  if (!exam || !current) return <p>Carregando ficha...</p>
+  if (!exam) return <p>Carregando ficha...</p>
   const editable = session.role === 'MEDICO' && exam.status === 'EM_ATENDIMENTO'
+  const selected = new Set((answers.riscos ?? '').split(',').filter(Boolean))
+  const selectedExams = new Set((answers.complementares ?? '').split(',').filter(Boolean))
+
+  function toggle(setName: string, current: Set<string>, key: string) {
+    const next = new Set(current)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    const patch: Record<string, string> = { [setName]: [...next].join(',') }
+    if (setName === 'complementares' && !next.has(key)) patch[`complementarData_${key}`] = ''
+    setAnswers({ ...answers, ...patch })
+  }
 
   return (
-    <div className="grid gap-4">
-      <Card title={exam.patientName}>
-        <p className="text-sm text-slate-600">
-          {exam.examType} — {exam.companyName} — CPF {exam.cpf} — {exam.jobTitle} — nasc. {formatDateBr(exam.birthDate)}
-        </p>
-      </Card>
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex gap-1 overflow-x-auto border-b border-slate-200 px-2 pt-2" role="tablist">
-          {groups.map((group, index) => (
-            <button
-              key={group.id}
-              type="button"
-              role="tab"
-              aria-selected={index === tab}
-              tabIndex={-1}
-              className={`shrink-0 rounded-t-md px-3 py-2 text-sm ${index === tab ? 'bg-teal-800 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
-              onClick={() => setTab(index)}
-            >
-              {group.title}
-            </button>
-          ))}
-        </div>
-        <div ref={panel} className="p-5" role="tabpanel">
-          <GroupFields group={current} editable={editable} valueOf={valueOf} setValue={setValue} onFieldKey={onFieldKey} />
-          <div className="mt-4 flex gap-2">
-            <Button type="button" variant="outline" disabled={tab === 0} onClick={() => moveTab(tab - 1)}>Anterior</Button>
-            <Button type="button" variant="outline" disabled={tab === groups.length - 1} onClick={() => moveTab(tab + 1)}>Próxima</Button>
-            {editable && <Button type="button" variant="outline" onClick={() => void save()}>Salvar</Button>}
-            {editable && tab === groups.length - 1 && <Button type="button" onClick={() => void finish()}>Finalizar atendimento</Button>}
+    <div className="-m-6 grid h-[calc(100vh-3.5rem)] grid-rows-[auto_auto_1fr_auto]">
+      <header className="border-b border-slate-200 bg-white px-4 py-2 text-sm">
+        <p className="font-semibold">Exame médico de saúde ocupacional</p>
+        <p className="text-slate-600">{exam.patientName} — CPF {exam.cpf} — nasc. {formatDateBr(exam.birthDate)} — {exam.companyName} — {exam.examType} — {exam.jobTitle} — {formatDateBr(exam.examDate)}</p>
+      </header>
+      <div className="flex gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2">
+        <Button type="button" tabIndex={-1} variant={tab === 'exame' ? 'default' : 'outline'} onClick={() => setTab('exame')}>Exame médico</Button>
+        <Button type="button" tabIndex={-1} variant={tab === 'aso' ? 'default' : 'outline'} onClick={() => setTab('aso')}>Atestado de saúde ocupacional</Button>
+        {session.role === 'MEDICO' && <Link className="ml-auto self-center text-sm text-teal-800" to={`/atendimento/${queueId}/completo`}>Visualizar atendimento completo</Link>}
+      </div>
+      <div className="overflow-auto px-4 py-3">
+        {tab === 'exame' ? (
+          <div className="grid gap-3 xl:grid-cols-2">
+            <section>
+              <h2 className="mb-2 text-sm font-semibold">Histórico médico</h2>
+              <div className="grid gap-2 md:grid-cols-2">
+                {history.map(([key, label]) => <Field key={key} label={label}><Input value={answers[key] ?? ''} disabled={!editable} onChange={(e) => set(key, e.target.value)} /></Field>)}
+              </div>
+            </section>
+            <section>
+              <h2 className="mb-2 text-sm font-semibold">Exame físico</h2>
+              <div className="grid gap-2 md:grid-cols-2">
+                <Field label="PA mm Hg"><Input placeholder="120/80" value={answers.pa ?? ''} disabled={!editable} onChange={(e) => set('pa', e.target.value)} /></Field>
+                <Field label="FC BPM"><Input inputMode="numeric" value={answers.fc ?? ''} disabled={!editable} onChange={(e) => set('fc', e.target.value)} /></Field>
+                {physical.map(([key, label]) => <Field key={key} label={label}><Input value={answers[key] ?? ''} disabled={!editable} onChange={(e) => set(key, e.target.value)} /></Field>)}
+              </div>
+              <Vision title="Sem óculos" prefix="visaoSem" answers={answers} editable={editable} set={set} />
+              <Vision title="Com óculos" prefix="visaoCom" answers={answers} editable={editable} set={set} />
+            </section>
           </div>
-          {message && <p className="mt-2 text-sm text-slate-600">{message}</p>}
+        ) : (
+          <div className="grid gap-3">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" disabled={!editable} checked={answers.ausenciaRiscos === 'sim'} onChange={(e) => setAnswers({ ...answers, ausenciaRiscos: e.target.checked ? 'sim' : '', riscos: e.target.checked ? '' : answers.riscos, riscoOutros: e.target.checked ? '' : answers.riscoOutros })} />
+              Ausência de riscos ocupacionais
+            </label>
+            <div className="grid gap-1 md:grid-cols-3 xl:grid-cols-4">
+              {risks.map(([key, label]) => <label key={key} className="flex gap-2 text-sm"><input type="checkbox" disabled={!editable || answers.ausenciaRiscos === 'sim'} checked={selected.has(key)} onChange={() => toggle('riscos', selected, key)} />{label}</label>)}
+            </div>
+            <Field label="Outros riscos"><Input disabled={!editable || answers.ausenciaRiscos === 'sim'} value={answers.riscoOutros ?? ''} onChange={(e) => set('riscoOutros', e.target.value)} /></Field>
+            <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+              {complementares.map(([key, label]) => (
+                <div key={key} className="grid gap-1">
+                  <label className="flex gap-2 text-sm"><input type="checkbox" disabled={!editable} checked={selectedExams.has(key)} onChange={() => toggle('complementares', selectedExams, key)} />{label}</label>
+                  {selectedExams.has(key) && <Input type="date" disabled={!editable} value={answers[`complementarData_${key}`] ?? ''} onChange={(e) => set(`complementarData_${key}`, e.target.value)} />}
+                </div>
+              ))}
+            </div>
+            <div className="grid max-w-xl gap-2 md:grid-cols-2">
+              <Field label="Outras"><Input disabled={!editable} value={answers.complementarOutras ?? ''} onChange={(e) => set('complementarOutras', e.target.value)} /></Field>
+              <Field label="Data de outras"><Input type="date" disabled={!editable} value={answers.complementarOutrasData ?? ''} onChange={(e) => set('complementarOutrasData', e.target.value)} /></Field>
+              <Field label="Conclusão do ASO">
+                <Select disabled={!editable} value={answers.asoConclusao ?? ''} onChange={(e) => set('asoConclusao', e.target.value)}>
+                  <option value="">Selecione</option>
+                  <option value="APTO">Apto</option>
+                  <option value="APTO_RESTRICOES">Apto com restrições</option>
+                  <option value="INAPTO">Inapto</option>
+                </Select>
+              </Field>
+              {answers.asoConclusao === 'APTO_RESTRICOES' && <Field label="Restrições"><Input disabled={!editable} value={answers.restricoes ?? ''} onChange={(e) => set('restricoes', e.target.value)} /></Field>}
+            </div>
+          </div>
+        )}
+      </div>
+      <footer className="flex flex-wrap items-end gap-3 border-t border-slate-200 bg-white px-4 py-2">
+        <div className="w-56">
+          <Field label="Resultado clínico">
+            <Select value={fit} disabled={!editable} onChange={(e) => setFit(e.target.value)}>
+              <option value="">Selecione</option>
+              <option value="APTO">Apto(a)</option>
+              <option value="INAPTO">Inapto(a)</option>
+            </Select>
+          </Field>
         </div>
-      </section>
+        {editable && (
+          <>
+            <Button type="button" variant="outline" onClick={() => void save()}>Salvar</Button>
+            <Button type="button" onClick={() => void finish()}>Finalizar atendimento</Button>
+          </>
+        )}
+        {message && <p className="pb-2 text-sm text-slate-600">{message}</p>}
+      </footer>
     </div>
   )
 }
 
-function GroupFields({ group, editable, valueOf, setValue, onFieldKey }: {
-  group: FormGroup
-  editable: boolean
-  valueOf: (key: string) => string
-  setValue: (key: string, value: string) => void
-  onFieldKey: (event: KeyboardEvent, index: number, count: number) => void
-}) {
+function Vision({ title, prefix, answers, editable, set }: { title: string; prefix: string; answers: Record<string, string>; editable: boolean; set: (key: string, value: string) => void }) {
+  const fields = [['DPerto', 'D perto'], ['DLonge', 'D longe'], ['EPerto', 'E perto'], ['ELonge', 'E longe']]
   return (
-    <div className="grid gap-3 md:grid-cols-2">
-      {group.fields.map((field, index) => (
-        <Field key={field.key} label={field.required ? `${field.label} *` : field.label}>
-          {field.mode === 'select' ? (
-            <Select data-nav={index} value={valueOf(field.key)} disabled={!editable} onKeyDown={(event) => onFieldKey(event, index, group.fields.length)} onChange={(event) => setValue(field.key, event.target.value)}>
-              <option value="">Selecione</option>
-              {field.options?.map((option) => <option key={option} value={option}>{option}</option>)}
-            </Select>
-          ) : (
-            <Input data-nav={index} value={valueOf(field.key)} disabled={!editable} onKeyDown={(event) => onFieldKey(event, index, group.fields.length)} onChange={(event) => setValue(field.key, event.target.value)} />
-          )}
-        </Field>
-      ))}
+    <div className="mt-2">
+      <h3 className="mb-1 text-sm font-semibold">Visão {title}</h3>
+      <div className="grid gap-2 md:grid-cols-4">
+        {fields.map(([suffix, label]) => {
+          const key = `${prefix}${suffix}`
+          return <Field key={key} label={label}><Input value={answers[key] ?? ''} disabled={!editable} onChange={(e) => set(key, e.target.value)} /></Field>
+        })}
+      </div>
     </div>
   )
 }

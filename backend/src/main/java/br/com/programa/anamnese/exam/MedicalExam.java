@@ -45,6 +45,12 @@ public class MedicalExam {
     private String answers;
     @Column(length = 10)
     private String fit;
+    @Column(name = "company_cnpj", length = 20)
+    private String companyCnpj;
+    @Column(name = "doctor_name", length = 120)
+    private String doctorName;
+    @Column(name = "doctor_crm", length = 30)
+    private String doctorCrm;
     @Column(name = "author_id", nullable = false)
     private UUID authorId;
     @Column(name = "created_at", nullable = false)
@@ -76,7 +82,16 @@ public class MedicalExam {
         this.createdAt = createdAt;
     }
 
+    public void snapshot(String companyCnpj, String doctorName, String doctorCrm) {
+        this.companyCnpj = companyCnpj;
+        this.doctorName = doctorName;
+        this.doctorCrm = doctorCrm;
+    }
+
     public UUID getId() { return id; }
+    public String getCompanyCnpj() { return companyCnpj; }
+    public String getDoctorName() { return doctorName; }
+    public String getDoctorCrm() { return doctorCrm; }
     public UUID getQueueEntryId() { return queueEntryId; }
     public int getVersionNumber() { return versionNumber; }
     public String getPatientName() { return patientName; }

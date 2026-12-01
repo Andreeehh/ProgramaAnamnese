@@ -19,7 +19,7 @@ public class QueueEntry {
     private UUID tenantId;
     @Column(name = "patient_id", nullable = false)
     private UUID patientId;
-    @Column(name = "company_id", nullable = false)
+    @Column(name = "company_id")
     private UUID companyId;
     @Enumerated(EnumType.STRING)
     @Column(name = "exam_type", nullable = false, length = 40)
@@ -37,6 +37,16 @@ public class QueueEntry {
     private Instant finishedAt;
     @Column(name = "current_exam_id")
     private UUID currentExamId;
+    @Column(name = "public_token")
+    private UUID publicToken;
+    @Column(name = "intake_status", nullable = false, length = 20)
+    private String intakeStatus;
+    @Column(name = "attendance_job_title", length = 40)
+    private String attendanceJobTitle;
+    @Column(name = "pending_cnpj", length = 20)
+    private String pendingCnpj;
+    @Column(name = "pending_company_name", length = 80)
+    private String pendingCompanyName;
 
     protected QueueEntry() {}
 
@@ -48,6 +58,38 @@ public class QueueEntry {
         this.examType = examType;
         this.status = QueueStatus.AGUARDANDO;
         this.arrivedAt = arrivedAt;
+        this.publicToken = UUID.randomUUID();
+        this.intakeStatus = "PENDENTE";
+    }
+
+    public void ensureToken() {
+        if (publicToken == null) {
+            publicToken = UUID.randomUUID();
+        }
+    }
+
+    public void completeIntake(String jobTitle) {
+        this.attendanceJobTitle = jobTitle;
+        this.intakeStatus = "CONCLUIDO";
+    }
+
+    public void assignAttendance(UUID companyId, String jobTitle, boolean needsReview) {
+        this.companyId = companyId;
+        this.attendanceJobTitle = jobTitle;
+        this.intakeStatus = needsReview ? "REVISAR" : "CONCLUIDO";
+    }
+
+    public void setPendingCompany(String cnpj, String name) {
+        this.pendingCnpj = cnpj;
+        this.pendingCompanyName = name;
+    }
+
+    public void changeExamType(ExamType examType) {
+        this.examType = examType;
+    }
+
+    public boolean acceptsPublicIntake() {
+        return status != QueueStatus.FINALIZADO && status != QueueStatus.CANCELADO;
     }
 
     public void call(Instant now) {
@@ -75,13 +117,18 @@ public class QueueEntry {
     }
 
     public UUID getId() { return id; }
+    public UUID getTenantId() { return tenantId; }
+    public UUID getPublicToken() { return publicToken; }
+    public String getIntakeStatus() { return intakeStatus; }
+    public String getAttendanceJobTitle() { return attendanceJobTitle; }
+    public String getPendingCnpj() { return pendingCnpj; }
+    public String getPendingCompanyName() { return pendingCompanyName; }
+    public QueueStatus getStatus() { return status; }
     public UUID getPatientId() { return patientId; }
     public UUID getCompanyId() { return companyId; }
     public ExamType getExamType() { return examType; }
-    public QueueStatus getStatus() { return status; }
     public Instant getArrivedAt() { return arrivedAt; }
     public Instant getCalledAt() { return calledAt; }
     public Instant getStartedAt() { return startedAt; }
     public UUID getCurrentExamId() { return currentExamId; }
-    public UUID getTenantId() { return tenantId; }
 }

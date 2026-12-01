@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '../components/ui/button'
 import { Card, Field } from '../components/ui/field'
 import { Input, Select } from '../components/ui/input'
@@ -18,7 +18,7 @@ const examTypes = [
 ] as const
 
 type Patient = { id: string; fullName: string; cpf: string }
-type Slot = { id: string; patientName: string; examType: string; status: string; arrivedAt: string; startedAt?: string } | null
+type Slot = { id: string; patientName: string; examType: string; status: string; arrivedAt: string; startedAt?: string; publicToken?: string; intakeStatus?: string } | null
 type Board = { inCare: Slot; next: Slot; waiting: NonNullable<Slot>[] }
 
 export function ReceptionPage({ session }: { session: Session }) {
@@ -90,19 +90,31 @@ export function ReceptionPage({ session }: { session: Session }) {
 }
 
 function QueueBoard({ session, board, onChange }: { session: Session; board: Board; onChange: () => Promise<void> }) {
+  const navigate = useNavigate()
   async function act(path: string) {
     await api(path, session.token, { method: 'POST' })
     await onChange()
   }
 
+  async function review(id: string, status: string) {
+    if (status === 'AGUARDANDO') {
+      await api(`/api/queue/${id}/call`, session.token, { method: 'POST' })
+    }
+    navigate(`/recepcao/ficha/${id}`)
+  }
+
   return (
     <div className="grid gap-4">
+      <Link className="text-sm text-teal-800" to="/recepcao/qr-clinica">QR Code da clínica — paciente entrar na fila</Link>
       <Card title="Em atendimento">
         <SlotLine slot={board.inCare} />
         {board.inCare && <Link className="mt-2 inline-block text-sm text-teal-800" to={`/atendimento/${board.inCare.id}`}>Abrir ficha</Link>}
       </Card>
       <Card title="Próximo">
         <SlotLine slot={board.next} />
+        {session.role === 'SECRETARIA' && board.next && (
+          <Button className="mt-3" type="button" onClick={() => void review(board.next!.id, board.next!.status)}>Chamar e conferir</Button>
+        )}
         {session.role === 'MEDICO' && (
           <div className="mt-3 flex gap-2">
             <Button type="button" onClick={() => void act('/api/queue/next')}>Chamar próximo</Button>
@@ -114,7 +126,13 @@ function QueueBoard({ session, board, onChange }: { session: Session; board: Boa
         <ul className="divide-y divide-slate-100">
           {board.waiting.map((item) => (
             <li key={item.id} className="flex items-center justify-between py-2 text-sm">
-              <span>{item.patientName} — {item.examType}</span>
+              <span>{item.patientName} — {item.examType} — {item.intakeStatus === 'REVISAR' ? 'conferir cadastro na chamada' : item.intakeStatus === 'CONCLUIDO' ? 'preenchimento concluído' : 'aguardando preenchimento'}</span>
+              {session.role === 'SECRETARIA' && (
+                <span className="flex gap-2">
+                  <Button type="button" variant="outline" onClick={() => void review(item.id, item.status)}>Chamar e conferir</Button>
+                  {item.publicToken && <Link className="text-teal-800" to={`/recepcao/qr/${item.publicToken}`}>QR Code</Link>}
+                </span>
+              )}
               <Button type="button" variant="outline" onClick={() => void act(`/api/queue/${item.id}/cancel`)}>Cancelar</Button>
             </li>
           ))}

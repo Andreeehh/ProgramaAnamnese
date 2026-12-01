@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Pencil } from 'lucide-react'
 import { Button } from '../components/ui/button'
 import { Card, Field } from '../components/ui/field'
 import { Input, Select } from '../components/ui/input'
@@ -7,7 +8,25 @@ import { lookupCep, maskCep, maskCnpj, maskCpf, maskPhone, maskRg } from '../com
 import { api, type Session } from '../session'
 
 type Company = { id: string; name: string }
-type Patient = { id: string; fullName: string; cpf: string; jobTitle: string }
+type Patient = {
+  id: string
+  companyId: string | null
+  fullName: string
+  birthDate: string | null
+  sex: string | null
+  skinColor: string | null
+  maritalStatus: string | null
+  cpf: string
+  rg: string | null
+  address: string | null
+  city: string | null
+  jobTitle: string | null
+  fatherName: string | null
+  motherName: string | null
+  birthplace: string | null
+  phone: string | null
+  postalCode: string | null
+}
 
 const empty = {
   newCompany: false,
@@ -33,7 +52,9 @@ const empty = {
 }
 
 export function PatientsPage({ session }: { session: Session }) {
-  const canWrite = session.role === 'SECRETARIA'
+  const canCreate = session.role === 'SECRETARIA'
+  const canEdit = session.role === 'SECRETARIA' || session.role === 'MEDICO'
+  const [editingId, setEditingId] = useState('')
   const [companies, setCompanies] = useState<Company[]>([])
   const [patients, setPatients] = useState<Patient[]>([])
   const [query, setQuery] = useState('')
@@ -79,13 +100,37 @@ export function PatientsPage({ session }: { session: Session }) {
       ? { company: { cnpj: form.companyCnpj, name: form.companyName, address: form.companyAddress }, ...fields }
       : { companyId: form.companyId, ...fields }
     try {
-      await api('/api/patients', session.token, { method: 'POST', body: JSON.stringify(body) })
+      await api(editingId ? `/api/patients/${editingId}` : '/api/patients', session.token, { method: editingId ? 'PUT' : 'POST', body: JSON.stringify(body) })
+      setEditingId('')
       setForm(empty)
-      setMessage('Paciente gravado.')
+      setMessage(editingId ? 'Paciente atualizado.' : 'Paciente gravado.')
       await load()
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Falha ao gravar.')
     }
+  }
+
+  function edit(patient: Patient) {
+    setEditingId(patient.id)
+    setForm({
+      ...empty,
+      companyId: patient.companyId ?? '',
+      fullName: patient.fullName ?? '',
+      birthDate: patient.birthDate ?? '',
+      sex: patient.sex === 'F' ? 'F' : 'M',
+      skinColor: patient.skinColor ?? '',
+      maritalStatus: patient.maritalStatus ?? '',
+      cpf: maskCpf(patient.cpf),
+      rg: patient.rg ? maskRg(patient.rg) : '',
+      address: patient.address ?? '',
+      city: patient.city ?? '',
+      jobTitle: patient.jobTitle ?? '',
+      fatherName: patient.fatherName ?? '',
+      motherName: patient.motherName ?? '',
+      birthplace: patient.birthplace ?? '',
+      phone: patient.phone ? maskPhone(patient.phone) : '',
+      postalCode: patient.postalCode ? maskCep(patient.postalCode) : '',
+    })
   }
 
   async function fillCep(value: string) {
@@ -113,15 +158,15 @@ export function PatientsPage({ session }: { session: Session }) {
         </form>
         <ul className="divide-y divide-slate-100">
           {patients.map((patient) => (
-            <li key={patient.id} className="py-2 text-sm">
-              <strong>{patient.fullName}</strong>
-              <span className="text-slate-500"> — CPF {patient.cpf} — {patient.jobTitle}</span>
+            <li key={patient.id} className="flex items-center justify-between gap-2 py-2 text-sm">
+              <span><strong>{patient.fullName}</strong><span className="text-slate-500"> — CPF {patient.cpf} — {patient.jobTitle}</span></span>
+              {canEdit && <Button type="button" variant="ghost" size="icon" aria-label={`Editar ${patient.fullName}`} onClick={() => edit(patient)}><Pencil className="h-4 w-4" /></Button>}
             </li>
           ))}
         </ul>
       </Card>
-      {canWrite && (
-        <Card title="Novo paciente">
+      {(canCreate || editingId) && (
+        <Card title={editingId ? 'Editar paciente' : 'Novo paciente'}>
           <form onSubmit={submit} className="grid gap-3 md:grid-cols-3">
             <label className="flex items-center gap-2 text-sm md:col-span-3">
               <input type="checkbox" checked={form.newCompany} onChange={(e) => setForm({ ...form, newCompany: e.target.checked })} />
@@ -161,7 +206,10 @@ export function PatientsPage({ session }: { session: Session }) {
             <Field label="Pai"><Input value={form.fatherName} onChange={(e) => setForm({ ...form, fatherName: e.target.value })} /></Field>
             <Field label="Mãe"><Input value={form.motherName} onChange={(e) => setForm({ ...form, motherName: e.target.value })} /></Field>
             <Field label="Naturalidade"><Input required value={form.birthplace} onChange={(e) => setForm({ ...form, birthplace: e.target.value })} /></Field>
-            <Button type="submit" className="w-fit">Cadastrar</Button>
+            <div className="flex gap-2">
+              <Button type="submit" className="w-fit">{editingId ? 'Salvar' : 'Cadastrar'}</Button>
+              {editingId && <Button type="button" variant="outline" onClick={() => { setEditingId(''); setForm(empty) }}>Cancelar</Button>}
+            </div>
             {message && <p className="text-sm text-slate-600 md:col-span-3">{message}</p>}
           </form>
         </Card>

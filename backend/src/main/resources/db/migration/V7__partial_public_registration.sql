@@ -1,0 +1,12 @@
+alter table patient alter column company_id drop not null;
+alter table patient alter column birth_date drop not null;
+alter table patient alter column sex drop not null;
+alter table patient alter column marital_status drop not null;
+alter table patient alter column rg drop not null;
+alter table patient alter column address drop not null;
+alter table patient alter column city drop not null;
+alter table patient alter column job_title drop not null;
+alter table patient alter column birthplace drop not null;
+alter table company alter column cnpj drop not null;
+alter table company alter column address drop not null;
+alter table queue_entry alter column company_id drop not null;

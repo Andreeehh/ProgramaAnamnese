@@ -24,5 +24,9 @@ public interface QueueRepository extends JpaRepository<QueueEntry, UUID> {
 
     boolean existsByTenantIdAndPatientIdAndStatusIn(UUID tenantId, UUID patientId, List<QueueStatus> statuses);
 
+    Optional<QueueEntry> findFirstByTenantIdAndPatientIdAndStatusIn(UUID tenantId, UUID patientId, List<QueueStatus> statuses);
+
     List<QueueEntry> findByTenantIdAndPatientIdOrderByArrivedAtDesc(UUID tenantId, UUID patientId);
+
+    Optional<QueueEntry> findByPublicToken(UUID publicToken);
 }

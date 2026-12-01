@@ -20,6 +20,9 @@ public class Tenant {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    @Column(name = "public_token", unique = true)
+    private UUID publicToken;
+
     protected Tenant() {
     }
 
@@ -35,5 +38,16 @@ public class Tenant {
 
     public String getName() {
         return name;
+    }
+
+    public UUID getPublicToken() {
+        return publicToken;
+    }
+
+    public UUID ensurePublicToken() {
+        if (publicToken == null) {
+            publicToken = UUID.randomUUID();
+        }
+        return publicToken;
     }
 }

@@ -139,6 +139,86 @@ class RegistryIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void intakeAndAsoStayOnTheSameAttendance() throws Exception {
+        String master = token("master", "master-secret");
+        String tenant = createTenant(master, "Aso");
+        createUser(master, "sec-aso", "SECRETARIA", tenant);
+        createUser(master, "med-aso", "MEDICO", tenant, "63783");
+        String secretary = token("sec-aso", "senha-secretaria");
+        String doctor = token("med-aso", "senha-secretaria");
+        String company = mockMvc.perform(post("/api/companies")
+                        .header("Authorization", "Bearer " + secretary)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Empresa ASO\",\"address\":\"Rua 1\",\"cnpj\":\"11222333000181\"}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String companyId = json.readTree(company).get("id").asText();
+        String patient = createPatient(secretary, companyId, "39053344705", "Ana");
+        String arrived = mockMvc.perform(post("/api/queue")
+                        .header("Authorization", "Bearer " + secretary)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"patientId\":\"%s\",\"examType\":\"ADMISSIONAL\"}".formatted(patient)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String token = json.readTree(arrived).get("publicToken").asText();
+        String queueId = json.readTree(arrived).get("id").asText();
+        mockMvc.perform(post("/api/public/intake/" + token + "/cpf")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cpf\":\"00000000000\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.matched").value(false))
+                .andExpect(jsonPath("$.name").value(""));
+        mockMvc.perform(post("/api/public/intake/" + token + "/cpf")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cpf\":\"39053344705\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.matched").value(true))
+                .andExpect(jsonPath("$.name").value("Ana"))
+                .andExpect(jsonPath("$.companyName").doesNotExist());
+        mockMvc.perform(post("/api/public/intake/" + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cpf\":\"39053344705\",\"name\":\"Ana\",\"birthDate\":\"1995-08-13\",\"jobTitle\":\"Auxiliar\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/public/intake/" + java.util.UUID.randomUUID()))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/queue/next").header("Authorization", "Bearer " + doctor)).andExpect(status().isOk());
+        mockMvc.perform(post("/api/queue/" + queueId + "/start").header("Authorization", "Bearer " + doctor)).andExpect(status().isOk());
+        mockMvc.perform(put("/api/exams/queue/" + queueId)
+                        .header("Authorization", "Bearer " + doctor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"answers\":{\"ausenciaRiscos\":\"sim\",\"riscos\":\"calor\"},\"fit\":\"APTO\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put("/api/exams/queue/" + queueId)
+                        .header("Authorization", "Bearer " + doctor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"answers\":{\"complementares\":\"ecg\",\"asoConclusao\":\"APTO\"},\"fit\":\"APTO\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put("/api/exams/queue/" + queueId)
+                        .header("Authorization", "Bearer " + doctor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"answers\":{\"ausenciaRiscos\":\"sim\",\"asoConclusao\":\"APTO\",\"antecedentesPessoais\":\"nega\"},\"fit\":\"APTO\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.jobTitle").value("Auxiliar"))
+                .andExpect(jsonPath("$.companyCnpj").value("11222333000181"));
+        mockMvc.perform(put("/api/queue/" + queueId + "/intake")
+                        .header("Authorization", "Bearer " + secretary)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Ana Alterada\",\"birthDate\":\"1995-08-13\",\"jobTitle\":\"Outro\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/exams/queue/" + queueId + "/consulta").header("Authorization", "Bearer " + secretary))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/exams/queue/" + queueId + "/consulta").header("Authorization", "Bearer " + doctor))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.patientName").value("Ana"));
+        mockMvc.perform(post("/api/exams/queue/" + queueId + "/finish").header("Authorization", "Bearer " + doctor))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(post("/api/public/intake/" + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cpf\":\"39053344705\",\"name\":\"Ana\",\"birthDate\":\"1995-08-13\",\"jobTitle\":\"Auxiliar\"}"))
+                .andExpect(status().isGone());
+    }
+
     private String createPatient(String secretary, String companyId, String cpf, String name) throws Exception {
         var result = mockMvc.perform(post("/api/patients")
                         .header("Authorization", "Bearer " + secretary)

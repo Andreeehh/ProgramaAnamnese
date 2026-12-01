@@ -70,7 +70,7 @@ export function AppShell({ session }: { session: Session }) {
           </Button>
         </div>
       </aside>
-      <div className="min-w-0 flex-1">
+      <div className="flex min-h-screen min-w-0 flex-1 flex-col">
         <header className="flex h-14 items-center gap-3 border-b border-slate-200 bg-white px-4">
           <Button variant="outline" size="icon" onClick={toggle} aria-label="Recolher menu">
             <PanelLeft className="h-4 w-4" />
@@ -80,7 +80,7 @@ export function AppShell({ session }: { session: Session }) {
             <p className="text-xs text-slate-500">{session.role === 'MASTER' ? 'Master' : session.role === 'MEDICO' ? 'Médico' : 'Secretaria'}</p>
           </div>
         </header>
-        <main className="p-6">
+        <main className="min-h-0 flex-1 p-6">
           <Outlet />
         </main>
       </div>
