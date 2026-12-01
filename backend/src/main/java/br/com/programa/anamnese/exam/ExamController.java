@@ -2,6 +2,7 @@ package br.com.programa.anamnese.exam;
 
 import br.com.programa.anamnese.identity.UserRole;
 import br.com.programa.anamnese.security.CurrentActor;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -30,10 +32,18 @@ public class ExamController {
 
     @GetMapping("/queue/{queueId}/consulta")
     public ExamService.ExamView consulta(@RequestHeader(value = CurrentActor.TENANT_HEADER, required = false) String tenant, @PathVariable UUID queueId) {
-        if (actor.user().getRole() != UserRole.MEDICO) {
+        if (actor.user().getRole() != UserRole.MEDICO && actor.user().getRole() != UserRole.SECRETARIA) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         return exams.current(actor.tenantId(tenant), queueId);
+    }
+
+    @GetMapping("/finished")
+    public List<ExamService.DoneExam> finished(
+            @RequestHeader(value = CurrentActor.TENANT_HEADER, required = false) String tenant,
+            @RequestParam(required = false) String patient,
+            @RequestParam(required = false) LocalDate date) {
+        return exams.finished(actor.tenantId(tenant), patient, date);
     }
 
     @GetMapping("/queue/{queueId}")

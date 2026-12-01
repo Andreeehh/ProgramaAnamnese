@@ -94,6 +94,21 @@ public class ExamService {
         entry.finish(Instant.now());
     }
 
+    public List<DoneExam> finished(UUID tenantId, String patient, LocalDate date) {
+        String name = patient == null ? "" : patient.trim().toLowerCase();
+        return queue.findByTenantIdAndStatusInOrderByArrivedAt(tenantId, List.of(QueueStatus.FINALIZADO)).stream()
+                .filter(entry -> entry.getCurrentExamId() != null)
+                .map(entry -> {
+                    MedicalExam exam = exams.findById(entry.getCurrentExamId()).orElseThrow();
+                    return new DoneExam(entry.getId(), exam.getPatientName(), exam.getCompanyName(), exam.getJobTitle(), exam.getExamDate(), exam.getExamType(), exam.getFit());
+                })
+                .filter(item -> name.isEmpty() || item.patientName().toLowerCase().contains(name))
+                .filter(item -> date == null || date.equals(item.examDate()))
+                .sorted((left, right) -> right.examDate().compareTo(left.examDate()))
+                .limit(10)
+                .toList();
+    }
+
     public List<HistoryItem> history(UUID tenantId, UUID patientId) {
         Patient patient = patients.findByIdAndTenantId(patientId, tenantId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         return queue.findByTenantIdAndPatientIdOrderByArrivedAtDesc(tenantId, patientId).stream()
@@ -139,4 +154,5 @@ public class ExamService {
             Map<String, String> answers, String fit, String status, String companyCnpj, String doctorName, String doctorCrm) {}
 
     public record HistoryItem(UUID queueId, LocalDate examDate, String examType, String fit, int version) {}
+    public record DoneExam(UUID queueId, String patientName, String companyName, String jobTitle, LocalDate examDate, String examType, String fit) {}
 }
