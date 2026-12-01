@@ -31,7 +31,7 @@ public class QueueController {
 
     @GetMapping
     public QueueService.QueueBoard board(@RequestHeader(value = CurrentActor.TENANT_HEADER, required = false) String tenant) {
-        return queue.board(actor.tenantId(tenant));
+        return queue.refreshFlags(actor.tenantId(tenant));
     }
 
     @PostMapping

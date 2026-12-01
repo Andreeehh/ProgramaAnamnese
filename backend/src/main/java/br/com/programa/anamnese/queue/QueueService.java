@@ -1,6 +1,8 @@
 package br.com.programa.anamnese.queue;
 
 import br.com.programa.anamnese.identity.UserRole;
+import br.com.programa.anamnese.registry.Company;
+import br.com.programa.anamnese.registry.CompanyRepository;
 import br.com.programa.anamnese.registry.Patient;
 import br.com.programa.anamnese.registry.PatientRepository;
 import java.time.Instant;
@@ -18,10 +20,12 @@ public class QueueService {
 
     private final QueueRepository entries;
     private final PatientRepository patients;
+    private final CompanyRepository companies;
 
-    public QueueService(QueueRepository entries, PatientRepository patients) {
+    public QueueService(QueueRepository entries, PatientRepository patients, CompanyRepository companies) {
         this.entries = entries;
         this.patients = patients;
+        this.companies = companies;
     }
 
     @Transactional
@@ -96,12 +100,40 @@ public class QueueService {
         return view(entry);
     }
 
+    @Transactional
+    public QueueBoard refreshFlags(UUID tenantId) {
+        entries.findByTenantIdAndStatusInOrderByArrivedAt(tenantId, OPEN).forEach(entry -> {
+            Patient patient = patients.findById(entry.getPatientId()).orElseThrow();
+            String jobTitle = entry.getAttendanceJobTitle() != null ? entry.getAttendanceJobTitle() : patient.getJobTitle();
+            String companyName = entry.getCompanyId() == null ? entry.getPendingCompanyName() : companies.findById(entry.getCompanyId()).map(Company::getName).orElse(null);
+            List<String> missing = missingRegistration(patient, jobTitle, companyName);
+            if (!missing.isEmpty()) {
+                entry.flagReview(missing);
+            } else if ("REVISAR".equals(entry.getIntakeStatus())) {
+                entry.clearReview();
+            }
+        });
+        return board(tenantId);
+    }
+
+    private static List<String> missingRegistration(Patient patient, String jobTitle, String companyName) {
+        List<String> missing = new java.util.ArrayList<>();
+        if (patient.getBirthDate() == null) missing.add("nascimento");
+        if (patient.getSex() == null || patient.getSex().isBlank()) missing.add("sexo");
+        if (patient.getRg() == null || patient.getRg().isBlank()) missing.add("RG");
+        if (patient.getAddress() == null || patient.getAddress().isBlank()) missing.add("endereço");
+        if (patient.getCity() == null || patient.getCity().isBlank()) missing.add("cidade");
+        if (jobTitle == null || jobTitle.isBlank()) missing.add("cargo");
+        if (companyName == null || companyName.isBlank()) missing.add("empresa");
+        return missing;
+    }
+
     private QueueView view(QueueEntry entry) {
         if (entry == null) {
             return null;
         }
         Patient patient = patients.findById(entry.getPatientId()).orElseThrow();
-        return new QueueView(entry.getId(), patient.getFullName(), entry.getExamType().label(), entry.getStatus(), entry.getArrivedAt(), entry.getStartedAt(), entry.getPublicToken(), entry.getIntakeStatus());
+        return new QueueView(entry.getId(), patient.getFullName(), entry.getExamType().label(), entry.getStatus(), entry.getArrivedAt(), entry.getStartedAt(), entry.getPublicToken(), entry.getIntakeStatus(), entry.getMissingFields());
     }
 
     private static QueueEntry first(List<QueueEntry> entries) {
@@ -114,7 +146,7 @@ public class QueueService {
         }
     }
 
-    public record QueueView(UUID id, String patientName, String examType, QueueStatus status, Instant arrivedAt, Instant startedAt, UUID publicToken, String intakeStatus) {}
+    public record QueueView(UUID id, String patientName, String examType, QueueStatus status, Instant arrivedAt, Instant startedAt, UUID publicToken, String intakeStatus, String missingFields) {}
 
     public record QueueBoard(QueueView inCare, QueueView next, List<QueueView> waiting) {}
 }

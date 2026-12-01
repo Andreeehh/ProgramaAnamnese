@@ -1,0 +1,1 @@
+alter table queue_entry add column missing_fields varchar(200);
