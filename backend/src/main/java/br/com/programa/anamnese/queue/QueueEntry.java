@@ -84,6 +84,10 @@ public class QueueEntry {
         this.pendingCompanyName = name;
     }
 
+    public void flagReview() {
+        this.intakeStatus = "REVISAR";
+    }
+
     public void changeExamType(ExamType examType) {
         this.examType = examType;
     }

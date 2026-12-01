@@ -60,7 +60,8 @@ public class IntakeService {
         Company company = entry.getCompanyId() == null ? null : companies.findByIdAndTenantId(entry.getCompanyId(), tenantId).orElse(null);
         String cnpj = entry.getPendingCnpj() != null ? entry.getPendingCnpj() : company == null ? null : company.getCnpj();
         String companyName = entry.getPendingCompanyName() != null ? entry.getPendingCompanyName() : company == null ? "" : company.getName();
-        return new Review(patient.getFullName(), patient.getBirthDate(), patient.getSex(), patient.getPhone(),
+        return new Review(patient.getFullName(), patient.getBirthDate(), patient.getSex(), patient.getPhone(), patient.getRg(),
+                patient.getAddress(), patient.getCity(),
                 company == null ? null : company.getId(), cnpj, companyName,
                 company == null ? "" : company.getAddress(), company == null ? "" : company.getPhone(), company == null ? "" : company.getPostalCode(),
                 entry.getAttendanceJobTitle(), entry.getExamType().name());
@@ -84,6 +85,7 @@ public class IntakeService {
         Patient patient = patients.findByIdAndTenantId(entry.getPatientId(), tenantId).orElseThrow();
         patient.confirmPersonal(request.name(), request.birthDate());
         patient.confirmContact(request.sex(), request.phone());
+        patient.confirmExamData(request.rg(), request.patientAddress(), request.patientCity(), request.jobTitle());
         Company company = saveCompany(tenantId, entry.getCompanyId(), request);
         entry.changeExamType(examType);
         boolean missing = request.birthDate() == null || request.jobTitle() == null || request.jobTitle().isBlank() || company == null;
@@ -154,5 +156,6 @@ public class IntakeService {
     public record PublicForm(String companyName, String companyCnpj, String examType, LocalDate examDate, String intakeStatus) {}
     public record PersonalData(boolean matched, String name, LocalDate birthDate) {}
     public record IntakeRequest(String cpf, String name, LocalDate birthDate, String jobTitle) {}
-    public record Review(String name, LocalDate birthDate, String sex, String phone, UUID companyId, String cnpj, String companyName, String address, String companyPhone, String postalCode, String jobTitle, String examType) {}
+    public record Review(String name, LocalDate birthDate, String sex, String phone, String rg, String patientAddress, String patientCity,
+            UUID companyId, String cnpj, String companyName, String address, String companyPhone, String postalCode, String jobTitle, String examType) {}
 }

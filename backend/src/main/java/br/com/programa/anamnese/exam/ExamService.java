@@ -72,8 +72,10 @@ public class ExamService {
         var doctor = users.findById(authorId).orElseThrow();
         String jobTitle = entry.getAttendanceJobTitle() != null ? entry.getAttendanceJobTitle() : patient.getJobTitle();
         String companyName = company != null ? company.getName() : entry.getPendingCompanyName();
-        if (companyName == null || companyName.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Confira a empresa do atendimento antes de gravar");
+        List<String> missing = missingRegistration(patient, jobTitle, companyName);
+        if (!missing.isEmpty()) {
+            entry.flagReview();
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Faltam dados: " + String.join(", ", missing) + ". Confira o cadastro na recepção");
         }
         int version = exams.findTopByQueueEntryIdOrderByVersionNumberDesc(queueId).map(exam -> exam.getVersionNumber() + 1).orElse(1);
         MedicalExam saved = new MedicalExam(UUID.randomUUID(), tenantId, queueId, version, patient.getFullName(), patient.getBirthDate(),
@@ -122,6 +124,22 @@ public class ExamService {
                     return new HistoryItem(entry.getId(), exam.getExamDate(), exam.getExamType(), exam.getFit(), exam.getVersionNumber());
                 })
                 .toList();
+    }
+
+    private List<String> missingRegistration(Patient patient, String jobTitle, String companyName) {
+        List<String> missing = new java.util.ArrayList<>();
+        if (patient.getBirthDate() == null) missing.add("nascimento");
+        if (blank(patient.getSex())) missing.add("sexo");
+        if (blank(patient.getRg())) missing.add("RG");
+        if (blank(patient.getAddress())) missing.add("endereço");
+        if (blank(patient.getCity())) missing.add("cidade");
+        if (blank(jobTitle)) missing.add("cargo");
+        if (blank(companyName)) missing.add("empresa");
+        return missing;
+    }
+
+    private static boolean blank(String value) {
+        return value == null || value.isBlank();
     }
 
     private Map<String, String> clean(Map<String, String> answers) {

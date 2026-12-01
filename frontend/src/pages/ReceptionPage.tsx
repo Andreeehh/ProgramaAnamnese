@@ -127,8 +127,11 @@ function QueueBoard({ session, board, onChange }: { session: Session; board: Boa
       <Card title="Espera">
         <ul className="divide-y divide-slate-100">
           {board.waiting.map((item) => (
-            <li key={item.id} className="flex items-center justify-between py-2 text-sm">
-              <span>{item.patientName} — {item.examType} — {item.intakeStatus === 'REVISAR' ? 'conferir cadastro na chamada' : item.intakeStatus === 'CONCLUIDO' ? 'preenchimento concluído' : 'aguardando preenchimento'}</span>
+            <li key={item.id} className={item.intakeStatus === 'REVISAR' ? 'flex items-center justify-between gap-2 py-2 text-sm text-amber-800' : 'flex items-center justify-between py-2 text-sm'}>
+              <span>
+                {item.patientName} — {item.examType} —{' '}
+                {item.intakeStatus === 'REVISAR' ? 'faltam dados de cadastro — chamar e conferir' : item.intakeStatus === 'CONCLUIDO' ? 'preenchimento concluído' : 'aguardando preenchimento'}
+              </span>
               {session.role === 'SECRETARIA' && (
                 <span className="flex gap-2">
                   <Button type="button" variant="outline" onClick={() => void review(item.id, item.status)}>Chamar e conferir</Button>

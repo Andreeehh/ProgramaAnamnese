@@ -61,6 +61,9 @@ public class QueueService {
         if (entry.getStatus() != QueueStatus.CHAMADO) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Só é possível iniciar um paciente chamado");
         }
+        if ("REVISAR".equals(entry.getIntakeStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Confira o cadastro do paciente na recepção antes de iniciar");
+        }
         entry.start(Instant.now());
         return entry;
     }
