@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { Button } from '../components/ui/button'
 import { Field } from '../components/ui/field'
 import { Input } from '../components/ui/input'
-import { saveSession, type Session } from '../session'
+import { apiUrl, saveSession, type Session } from '../session'
 
 export function LoginPage({ onLogin }: { onLogin: (session: Session) => void }) {
   const navigate = useNavigate()
@@ -15,7 +15,7 @@ export function LoginPage({ onLogin }: { onLogin: (session: Session) => void }) 
   async function submit(event: FormEvent) {
     event.preventDefault()
     setError('')
-    const response = await fetch('/api/auth/login', {
+    const response = await fetch(apiUrl('/api/auth/login'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, password }),
